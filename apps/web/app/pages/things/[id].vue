@@ -1,8 +1,8 @@
 <script setup lang="ts">
 import { ArrowLeft, PenLine } from "lucide-vue-next";
 import type { EntryView } from "@/types/entry";
-import type { ThingField } from "~~/shared/thingKinds";
-import { missingSuggestedFields, thingKindLabel } from "~~/shared/thingKinds";
+import type { ThingField } from "@total-recall/domain/thingKinds";
+import { missingSuggestedFields, thingKindLabel } from "@total-recall/domain/thingKinds";
 
 useHead({ title: "Thing — Total Recall" });
 

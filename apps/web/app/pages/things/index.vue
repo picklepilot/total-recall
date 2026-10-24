@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { Box, KeyRound, LockKeyhole, Plus } from "lucide-vue-next";
-import { DEFAULT_THING_KIND, thingKindLabel } from "~~/shared/thingKinds";
+import { DEFAULT_THING_KIND, thingKindLabel } from "@total-recall/domain/thingKinds";
 
 useHead({ title: "Things — Total Recall" });
 

@@ -7,10 +7,8 @@ import {
   PenLine,
   Sparkles,
 } from "lucide-vue-next";
-import {
-  isChatUiTableBlock,
-  type ChatUiTableBlock,
-} from "~~/shared/types/chat-ui";
+import { createApiClient } from "@total-recall/api-client";
+import type { ChatUiTableBlock } from "@total-recall/domain/types/chat-ui";
 
 useHead({
   title: "Ask your log — Total Recall",
@@ -26,7 +24,12 @@ watch(
   },
   { immediate: true },
 );
-const { signedIn, authHeaders } = useAuth();
+const { signedIn, getIdToken } = useAuth();
+const api = () =>
+  createApiClient({
+    baseUrl: import.meta.client ? window.location.origin : "",
+    getIdToken,
+  });
 
 const prompt = ref("");
 const sessionStarted = ref(false);
@@ -46,20 +49,9 @@ async function runReindexAll() {
   let lastFirstError = "";
   let rounds = 0;
   try {
-    const headers = await authHeaders();
     while (rounds < 80) {
       rounds++;
-      const res = await $fetch<{
-        indexed: number;
-        skipped: number;
-        failed: number;
-        hasMore: boolean;
-        firstError?: string;
-      }>("/api/entries/reindex-all", {
-        method: "POST",
-        headers: { ...headers, "Content-Type": "application/json" },
-        body: { force: forceReindex.value },
-      });
+      const res = await api().reindexAll(forceReindex.value);
       totalIndexed += res.indexed;
       totalSkipped += res.skipped;
       totalFailed += res.failed;
@@ -109,78 +101,16 @@ async function runStream() {
   sessionStarted.value = true;
 
   try {
-    const headers = await authHeaders();
-    const res = await fetch("/api/chat-stream", {
-      method: "POST",
-      headers: {
-        ...headers,
-        "Content-Type": "application/json",
-      },
-      body: JSON.stringify({
-        messages: [{ role: "user" as const, content: text }],
-      }),
+    await api().streamChat([{ role: "user", content: text }], (event) => {
+      if (event.ui) {
+        uiTables.value.push(event.ui);
+        sawFirstChunk.value = true;
+      }
+      if (event.text) {
+        reply.value += event.text;
+        sawFirstChunk.value = true;
+      }
     });
-
-    if (!res.ok) {
-      const raw = await res.text().catch(() => "");
-      let msg = res.statusText || "Request failed";
-      try {
-        const errJson = JSON.parse(raw) as {
-          statusMessage?: string;
-          message?: string;
-        };
-        msg = errJson.statusMessage || errJson.message || msg;
-      } catch {
-        if (raw) msg = raw.slice(0, 200);
-      }
-      throw new Error(msg);
-    }
-
-    const reader = res.body?.getReader();
-    if (!reader) throw new Error("No response body");
-
-    const decoder = new TextDecoder();
-    let buffer = "";
-
-    const handleSseBlock = (block: string) => {
-      const lines = block
-        .replace(/\r\n/g, "\n")
-        .replace(/\r/g, "\n")
-        .split("\n");
-      const dataLine = lines.find((l) => /^data:\s?/.test(l));
-      if (!dataLine) return;
-      const jsonStr = dataLine.replace(/^data:\s?/, "").trim();
-      try {
-        const evt = JSON.parse(jsonStr) as {
-          t?: string;
-          done?: boolean;
-          ui?: unknown;
-        };
-        if (evt.ui !== undefined && isChatUiTableBlock(evt.ui)) {
-          uiTables.value.push(evt.ui);
-          sawFirstChunk.value = true;
-        }
-        if (evt.t) {
-          reply.value += evt.t;
-          sawFirstChunk.value = true;
-        }
-      } catch {
-        /* ignore */
-      }
-    };
-
-    while (true) {
-      const { done, value } = await reader.read();
-      if (done) break;
-      buffer += decoder.decode(value, { stream: true });
-      const chunks = buffer.split(/\n\n/);
-      buffer = chunks.pop() ?? "";
-      for (const block of chunks) handleSseBlock(block);
-    }
-    buffer += decoder.decode();
-    if (buffer.trim()) {
-      for (const block of buffer.split(/\n\n/)) handleSseBlock(block);
-    }
   } catch (e: unknown) {
     const msg = e instanceof Error ? e.message : "Something went wrong.";
     streamError.value = msg;

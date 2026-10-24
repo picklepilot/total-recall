@@ -1,11 +1,8 @@
 <script setup lang="ts">
 import { Box, X } from "lucide-vue-next";
 import { onClickOutside, useEventListener } from "@vueuse/core";
-import {
-  THING_KINDS,
-  readLastThingKind,
-  thingKindLabel,
-} from "~~/shared/thingKinds";
+import { THING_KINDS, thingKindLabel } from "@total-recall/domain/thingKinds";
+import { readLastThingKind } from "@/lib/lastThingKind";
 
 const props = defineProps<{
   modelValue: string[];

@@ -42,6 +42,10 @@ export default defineNuxtConfig({
 
   modules: ['shadcn-nuxt'],
 
+  build: {
+    transpile: ['@total-recall/domain', '@total-recall/data', '@total-recall/api-client'],
+  },
+
   shadcn: {
     prefix: '',
     componentDir: '@/components/ui',

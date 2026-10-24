@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { THING_KINDS } from "~~/shared/thingKinds";
+import { THING_KINDS } from "@total-recall/domain/thingKinds";
 
 const props = withDefaults(
   defineProps<{

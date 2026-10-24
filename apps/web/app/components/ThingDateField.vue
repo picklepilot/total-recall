@@ -15,7 +15,7 @@ import {
   PopoverRoot,
   PopoverTrigger,
 } from "reka-ui";
-import { formatThingDate } from "~~/shared/thingDate";
+import { formatThingDate } from "@total-recall/domain/thingDate";
 
 const props = defineProps<{
   modelValue: string;

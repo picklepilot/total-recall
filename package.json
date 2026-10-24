@@ -1,0 +1,24 @@
+{
+  "name": "total-recall",
+  "private": true,
+  "packageManager": "pnpm@10.14.0",
+  "scripts": {
+    "dev": "pnpm --filter @total-recall/web dev",
+    "dev:web": "pnpm --filter @total-recall/web dev",
+    "dev:native": "pnpm --filter @total-recall/native start",
+    "build": "turbo build",
+    "test": "turbo test",
+    "ios": "pnpm --filter @total-recall/native ios"
+  },
+  "devDependencies": {
+    "turbo": "^2.5.8"
+  },
+  "pnpm": {
+    "onlyBuiltDependencies": [
+      "@firebase/util",
+      "@parcel/watcher",
+      "esbuild",
+      "protobufjs"
+    ]
+  }
+}

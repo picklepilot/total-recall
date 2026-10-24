@@ -2,7 +2,7 @@
 import { ArrowLeft } from 'lucide-vue-next'
 import type { EntryView } from '@/types/entry'
 import { entrySnippet } from '@/lib/entrySnippet'
-import { buildThreadIndex, resolveAncestors } from '~~/shared/entryThreads'
+import { buildThreadIndex, resolveAncestors } from '@total-recall/domain/entryThreads'
 
 useHead({ title: 'Thread — Total Recall' })
 

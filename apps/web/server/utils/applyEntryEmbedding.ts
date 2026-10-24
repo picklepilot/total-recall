@@ -3,8 +3,8 @@ import {
   type DocumentSnapshot,
   type QueryDocumentSnapshot,
 } from 'firebase-admin/firestore'
-import { formatEntryWidgetsPlain } from '~~/shared/entryWidgetsPlain'
-import { joinEmbedSource } from '~~/shared/thingPrompt'
+import { formatEntryWidgetsPlain } from '@total-recall/domain/entryWidgetsPlain'
+import { joinEmbedSource } from '@total-recall/domain/thingPrompt'
 import { embedText } from './geminiEmbedding'
 import { loadThingNames, namesForIds, thingIdsFromEntry } from './thingNames'
 

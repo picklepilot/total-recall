@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import type { ChatUiTableBlock } from '~~/shared/types/chat-ui'
+import type { ChatUiTableBlock } from '@total-recall/domain/types/chat-ui'
 import {
   Table,
   TableBody,

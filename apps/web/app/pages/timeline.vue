@@ -10,7 +10,7 @@ import {
 } from "lucide-vue-next";
 import { useIntersectionObserver } from "@vueuse/core";
 import type { EntryView } from "@/types/entry";
-import { buildThreadIndex } from "~~/shared/entryThreads";
+import { buildThreadIndex } from "@total-recall/domain/entryThreads";
 
 useHead({ title: "Timeline — Total Recall" });
 

@@ -1,5 +1,5 @@
 {
-  "name": "total-recall",
+  "name": "@total-recall/web",
   "type": "module",
   "private": true,
   "scripts": {
@@ -7,12 +7,14 @@
     "dev": "nuxt dev",
     "generate": "nuxt generate",
     "preview": "nuxt preview",
-    "postinstall": "nuxt prepare",
-    "test": "vitest run"
+    "postinstall": "nuxt prepare"
   },
   "dependencies": {
     "@floating-ui/dom": "^1.7.6",
     "@internationalized/date": "^3.12.4",
+    "@total-recall/api-client": "workspace:*",
+    "@total-recall/data": "workspace:*",
+    "@total-recall/domain": "workspace:*",
     "@tiptap/extension-link": "^3.22.5",
     "@tiptap/extension-placeholder": "^3.22.5",
     "@tiptap/pm": "^3.22.5",
@@ -38,7 +40,6 @@
   "devDependencies": {
     "@tailwindcss/vite": "^4.2.4",
     "tailwindcss": "^4.2.4",
-    "typescript": "^6.0.3",
-    "vitest": "^3.2.4"
+    "typescript": "^6.0.3"
   }
 }

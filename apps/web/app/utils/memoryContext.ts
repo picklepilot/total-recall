@@ -1,5 +1,5 @@
 import type { EntryView } from '@/types/entry'
-import { formatEntryWidgetsPlain } from '~~/shared/entryWidgetsPlain'
+import { formatEntryWidgetsPlain } from '@total-recall/domain/entryWidgetsPlain'
 
 /** Flattens recent entries into a single string for the chat API (RAG-style context). */
 export function entriesToMemoryContext(entries: EntryView[], maxEntries = 80): string {

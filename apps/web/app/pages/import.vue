@@ -1,6 +1,6 @@
 <script setup lang="ts">
-import type { EntryImportDraft } from '~~/shared/import/types'
-import type { EntryWidget } from '~~/shared/import/types'
+import type { EntryImportDraft } from '@total-recall/domain/import/types'
+import type { EntryWidget } from '@total-recall/domain/import/types'
 import type { ImportDraftsResult } from '@/composables/useEntries'
 import { fileImportAdapters, getFileImportAdapter } from '@/lib/import/registry'
 import { Label } from '@/components/ui/label'

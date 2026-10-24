@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { entryDocHasRichFormatting } from "~~/shared/entryDocFormat";
+import { entryDocHasRichFormatting } from "@total-recall/domain/entryDocFormat";
 
 const props = defineProps<{
   contentJson: string;

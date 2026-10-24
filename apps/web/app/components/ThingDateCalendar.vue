@@ -16,7 +16,7 @@ import {
   CalendarRoot,
 } from "reka-ui";
 import { cn } from "@/lib/utils";
-import { parseThingDate } from "~~/shared/thingDate";
+import { parseThingDate } from "@total-recall/domain/thingDate";
 
 const props = withDefaults(
   defineProps<{

@@ -1,5 +1,5 @@
-import { formatEntryWidgetsPlain } from '~~/shared/entryWidgetsPlain'
-import { formatThingsPlain } from '~~/shared/thingPrompt'
+import { formatEntryWidgetsPlain } from '@total-recall/domain/entryWidgetsPlain'
+import { formatThingsPlain } from '@total-recall/domain/thingPrompt'
 
 function toDate(ts: { toDate?: () => Date } | undefined): Date {
   if (ts && typeof ts.toDate === 'function') {

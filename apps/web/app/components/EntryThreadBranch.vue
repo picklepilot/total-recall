@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { ChevronRight } from "lucide-vue-next";
 import type { EntryView } from "@/types/entry";
-import { countDescendants } from "~~/shared/entryThreads";
+import { countDescendants } from "@total-recall/domain/entryThreads";
 
 const props = withDefaults(
   defineProps<{

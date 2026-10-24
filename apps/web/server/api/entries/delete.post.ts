@@ -4,7 +4,7 @@ import {
   type DocumentReference,
   type Transaction,
 } from 'firebase-admin/firestore'
-import { normalizeThreadFields } from '~~/shared/entryThreads'
+import { normalizeThreadFields } from '@total-recall/domain/entryThreads'
 
 interface Body {
   entryId?: string

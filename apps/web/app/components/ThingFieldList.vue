@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { Plus, X } from "lucide-vue-next";
-import type { ThingField, ThingFieldType } from "~~/shared/thingKinds";
-import { THING_FIELD_TYPES } from "~~/shared/thingKinds";
+import type { ThingField, ThingFieldType } from "@total-recall/domain/thingKinds";
+import { THING_FIELD_TYPES } from "@total-recall/domain/thingKinds";
 
 const props = defineProps<{
   fields: ThingField[];

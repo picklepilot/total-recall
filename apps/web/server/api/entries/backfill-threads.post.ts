@@ -1,5 +1,5 @@
 import { FieldValue, getFirestore } from 'firebase-admin/firestore'
-import { planThreadBackfill, THREAD_SCHEMA_VERSION } from '~~/shared/entryThreads'
+import { planThreadBackfill, THREAD_SCHEMA_VERSION } from '@total-recall/domain/entryThreads'
 
 const WRITE_BATCH = 400
 

@@ -1,5 +1,4 @@
-const MAX_EDGE = 1600
-const JPEG_QUALITY = 0.85
+import { THING_IMAGE_JPEG_QUALITY, thingImageSize } from '@total-recall/domain/thingImage'
 
 /**
  * Resize a picked photo so Storage holds a JPEG instead of a full camera original.
@@ -13,10 +12,7 @@ export async function prepareThingImage(file: File): Promise<Blob> {
     throw new Error('This image could not be read. Try a JPEG or PNG.')
   }
   try {
-    const longest = Math.max(bitmap.width, bitmap.height) || 1
-    const scale = Math.min(1, MAX_EDGE / longest)
-    const width = Math.max(1, Math.round(bitmap.width * scale))
-    const height = Math.max(1, Math.round(bitmap.height * scale))
+    const { width, height } = thingImageSize(bitmap.width, bitmap.height)
     const canvas = document.createElement('canvas')
     canvas.width = width
     canvas.height = height
@@ -24,7 +20,7 @@ export async function prepareThingImage(file: File): Promise<Blob> {
     if (!ctx) throw new Error('Could not prepare the image.')
     ctx.drawImage(bitmap, 0, 0, width, height)
     const blob = await new Promise<Blob | null>((resolve) => {
-      canvas.toBlob(resolve, 'image/jpeg', JPEG_QUALITY)
+      canvas.toBlob(resolve, 'image/jpeg', THING_IMAGE_JPEG_QUALITY)
     })
     if (!blob) throw new Error('Could not prepare the image.')
     return blob

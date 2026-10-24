@@ -3,6 +3,7 @@ import type { LinkPreview } from '@/types/entry'
 import { parseLinkEmbed } from '@/lib/linkEmbeds'
 import LinkAttachment from '@/components/LinkAttachment.vue'
 import { useDebounceFn } from '@vueuse/core'
+import { createApiClient } from '@total-recall/api-client'
 
 withDefaults(
   defineProps<{
@@ -15,7 +16,12 @@ withDefaults(
 const url = defineModel<string>('url', { default: '' })
 const preview = defineModel<LinkPreview | null>('preview', { default: null })
 
-const { signedIn, authHeaders } = useAuth()
+const { signedIn, getIdToken } = useAuth()
+const api = () =>
+  createApiClient({
+    baseUrl: import.meta.client ? window.location.origin : '',
+    getIdToken,
+  })
 
 const previewLoading = ref(false)
 const previewError = ref('')
@@ -31,11 +37,7 @@ const fetchPreview = useDebounceFn(async () => {
   if (!signedIn.value) return
   previewLoading.value = true
   try {
-    const headers = await authHeaders()
-    preview.value = await $fetch<LinkPreview>('/api/link-preview', {
-      params: { url: u },
-      headers,
-    })
+    preview.value = await api().linkPreview(u)
   } catch (e: unknown) {
     const err = e as { data?: { statusMessage?: string }; message?: string }
     previewError.value =

@@ -1,181 +1,426 @@
-import { useEffect, useState } from 'react'
-import { Modal, Pressable, Text, View } from 'react-native'
-import { useSafeAreaInsets } from 'react-native-safe-area-context'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { Pressable, Text, View } from 'react-native'
+import Animated, { FadeInDown, FadeOutDown } from 'react-native-reanimated'
+import { SymbolView, type SFSymbol } from 'expo-symbols'
 import { buildWidgetsFromComposeForm } from '@total-recall/domain/widgets'
 import { tagsFromStrings } from '@total-recall/domain/import/tags'
 import { entrySnippet } from '@total-recall/domain/entrySnippet'
 import type { EntryView, LinkPreview } from '@total-recall/domain/types/entry'
-import { THING_KINDS, thingKindLabel } from '@total-recall/domain/thingKinds'
 import { emptyTipTapDoc } from '@total-recall/domain/tiptapBlocks'
-import { createNativeApi } from '@/lib/api'
 import { useAuth } from '@/state/auth'
 import { useEntries } from '@/state/entries'
 import { useThings } from '@/state/things'
 import { useTheme } from '@/theme/theme'
 import { EntryEditor } from '@/components/EntryEditor'
-import { Button, Field } from '@/components/ui'
+import { GlassPanel, PanelRow } from '@/components/Glass'
+import { LinkField } from '@/components/compose/LinkField'
+import { StarRatingField } from '@/components/compose/StarRatingField'
+import { TagsField } from '@/components/compose/TagsField'
+import { ThingPicker } from '@/components/compose/ThingPicker'
 
+type Feedback = { type: 'ok' | 'err'; text: string }
+
+/** The web `EntryComposeForm`: one glass panel with the editor, attachments, things, tags and save. */
 export function ComposeForm({
   parent,
   initialThingId,
+  onClearThing,
+  onClearParent,
   onSaved,
+  sheet = false,
 }: {
   parent?: EntryView | null
   initialThingId?: string | null
+  onClearThing?: () => void
+  /** Shows a close button on the "Continuing" row. */
+  onClearParent?: () => void
   onSaved?: (id: string) => void
+  /** Floating over a scrim: the opaque panel, and the editor takes focus. */
+  sheet?: boolean
 }) {
-  const insets = useSafeAreaInsets()
   const { colors } = useTheme()
   const { signedIn } = useAuth()
   const { addEntry } = useEntries()
-  const { byId, things, ensureThings, ready } = useThings()
+  const { byId, ensureThings, ready } = useThings()
   const [json, setJson] = useState(emptyTipTapDoc())
   const [text, setText] = useState('')
-  const [tags, setTags] = useState('')
+  const [tags, setTags] = useState<string[]>([])
+  const [tagDraft, setTagDraft] = useState('')
+  const [linkOpen, setLinkOpen] = useState(false)
   const [linkUrl, setLinkUrl] = useState('')
   const [preview, setPreview] = useState<LinkPreview | null>(null)
+  const [starOpen, setStarOpen] = useState(false)
   const [stars, setStars] = useState(0)
   const [thingIds, setThingIds] = useState<string[]>(initialThingId ? [initialThingId] : [])
-  const [showThings, setShowThings] = useState(false)
-  const [kind, setKind] = useState('other')
-  const [message, setMessage] = useState<string | null>(null)
+  const [feedback, setFeedback] = useState<Feedback | null>(null)
   const [saving, setSaving] = useState(false)
   const [editorKey, setEditorKey] = useState(0)
+  const feedbackTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
 
   useEffect(() => {
     if (ready) void ensureThings().catch(() => {})
   }, [ensureThings, ready])
 
   useEffect(() => {
-    if (initialThingId && !thingIds.includes(initialThingId)) {
-      setThingIds((current) => [initialThingId, ...current])
-    }
-  }, [initialThingId, thingIds])
+    if (initialThingId) setThingIds((current) => (current.includes(initialThingId) ? current : [initialThingId, ...current]))
+  }, [initialThingId])
 
-  useEffect(() => {
-    const url = linkUrl.trim()
-    if (!url || !signedIn) {
+  useEffect(() => () => clearTimeout(feedbackTimer.current), [])
+
+  function showFeedback(next: Feedback) {
+    clearTimeout(feedbackTimer.current)
+    setFeedback(next)
+    if (next.type === 'ok') feedbackTimer.current = setTimeout(() => setFeedback(null), 3000)
+  }
+
+  const aboutThing =
+    initialThingId && thingIds.includes(initialThingId)
+      ? (byId[initialThingId] ?? { id: initialThingId, name: 'this thing' })
+      : null
+
+  function dismissThing() {
+    if (initialThingId) setThingIds((current) => current.filter((id) => id !== initialThingId))
+    onClearThing?.()
+  }
+
+  function toggleLink() {
+    if (linkOpen) {
+      setLinkUrl('')
       setPreview(null)
-      return
     }
-    const timer = setTimeout(() => {
-      void createNativeApi()
-        .linkPreview(url)
-        .then(setPreview)
-        .catch(() => setPreview(null))
-    }, 420)
-    return () => clearTimeout(timer)
-  }, [linkUrl, signedIn])
+    setLinkOpen(!linkOpen)
+  }
+
+  function toggleStar() {
+    if (starOpen) setStars(0)
+    setStarOpen(!starOpen)
+  }
+
+  const linkTrimmed = linkUrl.trim()
+  const canSave = text.trim().length > 0 || linkTrimmed.length > 0
 
   async function save() {
-    const hasNote = text.trim().length > 0
-    const hasUrl = linkUrl.trim().length > 0
-    if (!hasNote && !hasUrl) {
-      setMessage('Add a note, a link, or both.')
+    if (!signedIn) {
+      showFeedback({ type: 'err', text: 'Sign in with Google first.' })
+      return
+    }
+    if (!canSave) {
+      showFeedback({ type: 'err', text: 'Add a note, a link, or both.' })
       return
     }
     setSaving(true)
-    setMessage(null)
+    setFeedback(null)
     try {
       const id = await addEntry({
         parentId: parent?.id ?? null,
         contentJson: json,
         contentText: text,
-        tags: tagsFromStrings(tags.split(/[,\n]/)),
+        tags: tagsFromStrings([...tags, tagDraft]),
         thingIds,
         widgets: buildWidgetsFromComposeForm({
           starRating: stars,
-          link: hasUrl ? { url: linkUrl.trim(), preview } : null,
+          link: linkTrimmed ? { url: linkTrimmed, preview } : null,
         }),
       })
       onSaved?.(id)
       if (!parent) {
         setJson(emptyTipTapDoc())
         setText('')
-        setTags('')
+        setTags([])
+        setTagDraft('')
+        setLinkOpen(false)
         setLinkUrl('')
         setPreview(null)
+        setStarOpen(false)
         setStars(0)
         setThingIds(initialThingId ? [initialThingId] : [])
         setEditorKey((value) => value + 1)
-        setMessage('Saved to your log')
+        showFeedback({ type: 'ok', text: 'Saved to your log' })
       }
     } catch (error) {
-      setMessage(error instanceof Error ? error.message : 'Could not save entry.')
+      showFeedback({ type: 'err', text: error instanceof Error ? error.message : 'Could not save entry.' })
     } finally {
       setSaving(false)
     }
   }
 
   return (
-    <View style={{ gap: 12 }}>
-      {parent ? (
-        <Text style={{ color: colors.mutedForeground }}>Replying to {entrySnippet(parent)}</Text>
-      ) : null}
-      <EntryEditor key={editorKey} onChange={({ json: nextJson, text: nextText }) => {
-        setJson(nextJson)
-        setText(nextText)
-      }} />
-      <Field label="Tags" value={tags} onChangeText={setTags} placeholder="comma separated" />
-      <Field label="Link" value={linkUrl} onChangeText={setLinkUrl} placeholder="https://" keyboardType="url" />
-      {preview?.title ? <Text style={{ color: colors.mutedForeground }}>{preview.title}</Text> : null}
-      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
-        <Text style={{ color: colors.foreground }}>{stars.toFixed(1)} ★</Text>
-        <Button label="−" tone="ghost" onPress={() => setStars((value) => Math.max(0, Math.round((value - 0.5) * 2) / 2))} />
-        <Button label="+" tone="ghost" onPress={() => setStars((value) => Math.min(5, Math.round((value + 0.5) * 2) / 2))} />
-      </View>
-      <Button label={thingIds.length ? `Things (${thingIds.length})` : 'Attach a thing'} tone="ghost" onPress={() => setShowThings(true)} />
-      <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6 }}>
-        {thingIds.map((id) => (
-          <Pressable key={id} onPress={() => setThingIds((current) => current.filter((item) => item !== id))}>
-            <Text style={{ color: colors.foreground }}>{byId[id]?.name ?? 'Thing'} ×</Text>
-          </Pressable>
-        ))}
-      </View>
-      {message ? <Text style={{ color: colors.foreground }}>{message}</Text> : null}
-      <Button label={saving ? 'Saving…' : parent ? 'Reply' : 'Save'} disabled={saving || !signedIn} onPress={() => void save()} />
-      <Modal visible={showThings} animationType="slide" onRequestClose={() => setShowThings(false)}>
-        <View
+    <View>
+      <GlassPanel sheet={sheet}>
+        {parent ? (
+          <ContextRow
+            symbol="arrow.turn.down.right"
+            label="Continuing"
+            value={entrySnippet(parent)}
+            onDismiss={onClearParent}
+            dismissLabel="Close reply"
+          />
+        ) : null}
+        {aboutThing ? (
+          <ContextRow symbol="shippingbox" label="About" value={aboutThing.name} onDismiss={dismissThing} />
+        ) : null}
+
+        <EntryEditor
+          key={editorKey}
+          placeholder={parent ? 'Write a reply…' : 'Write it down…'}
+          autoFocus={sheet}
+          onChange={({ json: nextJson, text: nextText }) => {
+            setJson(nextJson)
+            setText(nextText)
+          }}
+        />
+
+        {linkOpen || starOpen ? (
+          <View style={{ gap: 10, paddingHorizontal: 12, paddingBottom: 12 }}>
+            {linkOpen ? (
+              <AttachmentWell symbol="link" label="Link" onRemove={toggleLink}>
+                <LinkField url={linkUrl} onChangeUrl={setLinkUrl} preview={preview} onChangePreview={setPreview} />
+              </AttachmentWell>
+            ) : null}
+            {starOpen ? (
+              <AttachmentWell symbol="star" label="Rating" onRemove={toggleStar}>
+                <StarRatingField value={stars} onChange={setStars} />
+              </AttachmentWell>
+            ) : null}
+          </View>
+        ) : null}
+
+        <PanelRow>
+          <ThingPicker value={thingIds} onChange={setThingIds} />
+        </PanelRow>
+        <PanelRow>
+          <TagsField tags={tags} onChangeTags={setTags} draft={tagDraft} onChangeDraft={setTagDraft} />
+        </PanelRow>
+        <PanelRow
           style={{
-            flex: 1,
-            backgroundColor: colors.background,
-            paddingTop: insets.top + 20,
-            paddingBottom: insets.bottom + 20,
-            paddingLeft: insets.left + 20,
-            paddingRight: insets.right + 20,
-            gap: 12,
+            flexDirection: 'row',
+            alignItems: 'center',
+            justifyContent: 'space-between',
+            paddingVertical: 8,
+            paddingLeft: 10,
+            paddingRight: 8,
           }}
         >
-          <Text style={{ color: colors.foreground, fontSize: 22, fontWeight: '600' }}>Things</Text>
-          <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6 }}>
-            {THING_KINDS.map((item) => (
-              <Pressable key={item.id} onPress={() => setKind(item.id)}>
-                <Text style={{ color: kind === item.id ? colors.foreground : colors.mutedForeground }}>{item.label}</Text>
-              </Pressable>
-            ))}
+          <View style={{ flexDirection: 'row', gap: 4 }}>
+            <TogglePill symbol="link" label="Link" on={linkOpen} onPress={toggleLink} />
+            <TogglePill
+              symbol={starOpen ? 'star.fill' : 'star'}
+              tint={starOpen ? '#f59e0b' : undefined}
+              label="Rating"
+              on={starOpen}
+              onPress={toggleStar}
+            />
           </View>
-          {things
-            .filter((thing) => thing.kind === kind || kind === 'other')
-            .map((thing) => {
-              const selected = thingIds.includes(thing.id)
-              return (
-                <Pressable
-                  key={thing.id}
-                  onPress={() =>
-                    setThingIds((current) =>
-                      selected ? current.filter((id) => id !== thing.id) : [...current, thing.id],
-                    )
-                  }
-                >
-                  <Text style={{ color: colors.foreground, fontWeight: selected ? '700' : '400' }}>
-                    {thing.name} · {thingKindLabel(thing.kind)}
-                  </Text>
-                </Pressable>
-              )
+          <Pressable
+            accessibilityRole="button"
+            disabled={saving || !canSave}
+            onPress={() => void save()}
+            style={({ pressed }) => ({
+              height: 40,
+              paddingHorizontal: 20,
+              borderRadius: 20,
+              justifyContent: 'center',
+              backgroundColor: colors.foreground,
+              opacity: saving || !canSave ? 0.5 : pressed ? 0.85 : 1,
+              transform: [{ scale: pressed ? 0.97 : 1 }],
             })}
-          <Button label="Done" onPress={() => setShowThings(false)} />
+          >
+            <Text style={{ color: colors.background, fontSize: 14, fontWeight: '600' }}>
+              {saving ? 'Saving…' : parent ? 'Reply' : 'Save'}
+            </Text>
+          </Pressable>
+        </PanelRow>
+      </GlassPanel>
+
+      {feedback ? (
+        <Animated.View
+          key={feedback.text}
+          entering={FadeInDown.duration(200)}
+          exiting={FadeOutDown.duration(150)}
+          accessibilityLiveRegion="polite"
+          style={{ position: 'absolute', top: '100%', left: 0, right: 0, marginTop: 14, alignItems: 'center' }}
+        >
+          <FeedbackToast feedback={feedback} onDismiss={() => setFeedback(null)} />
+        </Animated.View>
+      ) : null}
+    </View>
+  )
+}
+
+function ContextRow({
+  symbol,
+  label,
+  value,
+  onDismiss,
+  dismissLabel,
+}: {
+  symbol: SFSymbol
+  label: string
+  value: string
+  onDismiss?: () => void
+  dismissLabel?: string
+}) {
+  const { colors } = useTheme()
+  return (
+    <View
+      style={{
+        flexDirection: 'row',
+        alignItems: 'center',
+        gap: 8,
+        minHeight: 44,
+        paddingLeft: 20,
+        paddingRight: onDismiss ? 8 : 20,
+        borderBottomWidth: 1,
+        borderBottomColor: colors.divider,
+      }}
+    >
+      <SymbolView name={symbol} size={14} tintColor={colors.mutedForeground} />
+      <Text style={{ color: colors.mutedForeground, fontSize: 14 }}>{label}</Text>
+      <Text style={{ color: colors.foreground, fontSize: 14, fontWeight: '500', flex: 1 }} numberOfLines={1}>
+        {value}
+      </Text>
+      {onDismiss ? <IconButton symbol="xmark" label={dismissLabel ?? `Remove ${value}`} onPress={onDismiss} /> : null}
+    </View>
+  )
+}
+
+function IconButton({ symbol, label, onPress }: { symbol: SFSymbol; label: string; onPress: () => void }) {
+  const { colors } = useTheme()
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={label}
+      onPress={onPress}
+      hitSlop={4}
+      style={({ pressed }) => ({
+        width: 32,
+        height: 32,
+        borderRadius: 16,
+        alignItems: 'center',
+        justifyContent: 'center',
+        backgroundColor: pressed ? colors.pillOn : 'transparent',
+      })}
+    >
+      <SymbolView name={symbol} size={13} weight="medium" tintColor={colors.mutedForeground} />
+    </Pressable>
+  )
+}
+
+/** Inset card for an attachment, headed by a small caps label and a remove button. */
+function AttachmentWell({
+  symbol,
+  label,
+  onRemove,
+  children,
+}: {
+  symbol: SFSymbol
+  label: string
+  onRemove: () => void
+  children: ReactNode
+}) {
+  const { colors } = useTheme()
+  return (
+    <View
+      style={{
+        borderRadius: 16,
+        borderWidth: 1,
+        borderColor: colors.wellBorder,
+        backgroundColor: colors.well,
+        padding: 14,
+        gap: 10,
+      }}
+    >
+      <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginVertical: -6 }}>
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+          <SymbolView name={symbol} size={12} tintColor={colors.mutedForeground} />
+          <Text
+            style={{
+              color: colors.mutedForeground,
+              fontSize: 12,
+              fontWeight: '500',
+              letterSpacing: 0.6,
+              textTransform: 'uppercase',
+            }}
+          >
+            {label}
+          </Text>
         </View>
-      </Modal>
+        <IconButton symbol="xmark" label={`Remove ${label.toLowerCase()}`} onPress={onRemove} />
+      </View>
+      {children}
+    </View>
+  )
+}
+
+function TogglePill({
+  symbol,
+  label,
+  on,
+  tint,
+  onPress,
+}: {
+  symbol: SFSymbol
+  label: string
+  on: boolean
+  tint?: string
+  onPress: () => void
+}) {
+  const { colors } = useTheme()
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityState={{ selected: on }}
+      accessibilityLabel={on ? `Hide ${label.toLowerCase()} field` : `Add a ${label.toLowerCase()}`}
+      onPress={onPress}
+      style={({ pressed }) => ({
+        height: 40,
+        paddingHorizontal: 14,
+        borderRadius: 20,
+        flexDirection: 'row',
+        alignItems: 'center',
+        gap: 6,
+        backgroundColor: on || pressed ? colors.pillOn : 'transparent',
+        transform: [{ scale: pressed ? 0.97 : 1 }],
+      })}
+    >
+      <SymbolView name={symbol} size={15} tintColor={tint ?? (on ? colors.foreground : colors.mutedForeground)} />
+      <Text style={{ color: on ? colors.foreground : colors.mutedForeground, fontSize: 14, fontWeight: '500' }}>
+        {label}
+      </Text>
+    </Pressable>
+  )
+}
+
+function FeedbackToast({ feedback, onDismiss }: { feedback: Feedback; onDismiss: () => void }) {
+  const { colors, scheme } = useTheme()
+  const ok = feedback.type === 'ok'
+  return (
+    <View
+      accessibilityRole="alert"
+      style={{
+        maxWidth: 384,
+        width: '100%',
+        flexDirection: 'row',
+        alignItems: 'center',
+        gap: 10,
+        paddingHorizontal: 16,
+        paddingVertical: 12,
+        borderRadius: 16,
+        backgroundColor: ok ? colors.foreground : colors.background,
+        borderWidth: ok ? 0 : 1,
+        borderColor: 'rgba(231, 0, 11, 0.3)',
+        boxShadow: '0 10px 15px -3px rgba(0, 0, 0, 0.1), 0 4px 6px -4px rgba(0, 0, 0, 0.1)',
+      }}
+    >
+      <SymbolView
+        name={ok ? 'checkmark.circle.fill' : 'exclamationmark.circle'}
+        size={16}
+        tintColor={ok ? (scheme === 'dark' ? '#059669' : '#34d399') : colors.destructive}
+      />
+      <Text style={{ flex: 1, color: ok ? colors.background : colors.destructive, fontSize: 14, fontWeight: '500' }}>
+        {feedback.text}
+      </Text>
+      {!ok ? <IconButton symbol="xmark" label="Dismiss" onPress={onDismiss} /> : null}
     </View>
   )
 }

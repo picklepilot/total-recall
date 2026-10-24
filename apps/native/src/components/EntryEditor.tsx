@@ -1,5 +1,7 @@
-import { Alert, Pressable, Text, TextInput, View } from 'react-native'
-import { useEffect, useState } from 'react'
+import { Alert, Pressable, ScrollView, Text, TextInput, View } from 'react-native'
+import { useEffect, useRef, useState } from 'react'
+import Animated, { FadeIn, FadeOut } from 'react-native-reanimated'
+import { SymbolView, type SFSymbol } from 'expo-symbols'
 import {
   blockPlainText,
   blocksToTipTapDoc,
@@ -9,18 +11,45 @@ import {
 } from '@total-recall/domain/tiptapBlocks'
 import { useTheme } from '@/theme/theme'
 
-const tools = [
-  { id: 'p', label: 'Text' },
+const tools: readonly { id: ToolId; label: string; symbol?: SFSymbol }[] = [
+  { id: 'p', label: 'Text', symbol: 'textformat' },
   { id: 'h2', label: 'H2' },
   { id: 'h3', label: 'H3' },
-  { id: 'ul', label: 'List' },
-  { id: 'ol', label: '1.' },
-  { id: 'quote', label: 'Quote' },
-  { id: 'code', label: 'Code' },
-  { id: 'hr', label: '—' },
-  { id: 'bold', label: 'B' },
-  { id: 'link', label: 'Link' },
-] as const
+  { id: 'bold', label: 'Bold', symbol: 'bold' },
+  { id: 'ul', label: 'Bulleted list', symbol: 'list.bullet' },
+  { id: 'ol', label: 'Numbered list', symbol: 'list.number' },
+  { id: 'quote', label: 'Quote', symbol: 'text.quote' },
+  { id: 'code', label: 'Code', symbol: 'chevron.left.forwardslash.chevron.right' },
+  { id: 'hr', label: 'Divider', symbol: 'minus' },
+  { id: 'link', label: 'Link', symbol: 'link' },
+]
+
+type ToolId = 'p' | 'h2' | 'h3' | 'ul' | 'ol' | 'quote' | 'code' | 'hr' | 'bold' | 'link'
+
+function kindOf(block: TipTapBlock | undefined): ToolId | null {
+  switch (block?.type) {
+    case 'paragraph':
+      return 'p'
+    case 'heading':
+      return block.level === 2 ? 'h2' : 'h3'
+    case 'bulletList':
+      return 'ul'
+    case 'orderedList':
+      return 'ol'
+    case 'blockquote':
+      return 'quote'
+    case 'codeBlock':
+      return 'code'
+    default:
+      return null
+  }
+}
+
+function isBold(block: TipTapBlock | undefined): boolean {
+  if (!block || block.type === 'horizontalRule' || block.type === 'codeBlock') return false
+  const runs = block.type === 'bulletList' || block.type === 'orderedList' ? block.items.flat() : block.runs
+  return runs.length > 0 && runs.every((run) => run.bold)
+}
 
 function textOf(block: TipTapBlock): string {
   return blockPlainText(block)
@@ -59,7 +88,7 @@ function hrefOf(block: TipTapBlock | undefined): string | undefined {
   return block.runs.find((run) => run.href)?.href
 }
 
-function asKind(block: TipTapBlock, kind: Exclude<(typeof tools)[number]['id'], 'link'>): TipTapBlock {
+function asKind(block: TipTapBlock, kind: Exclude<ToolId, 'link'>): TipTapBlock {
   const text = textOf(block)
   const runs = text ? [{ text }] : []
   switch (kind) {
@@ -91,22 +120,33 @@ function asKind(block: TipTapBlock, kind: Exclude<(typeof tools)[number]['id'], 
   }
 }
 
-/** Reads and writes the same TipTap JSON the web editor stores. */
+/**
+ * Reads and writes the same TipTap JSON the web editor stores. Sits bare inside the
+ * compose panel; the formatting row only shows while a block has focus.
+ */
 export function EntryEditor({
   value,
   onChange,
+  placeholder = 'Write it down…',
+  autoFocus = false,
 }: {
   value?: string
   onChange: (content: { json: string; text: string }) => void
+  placeholder?: string
+  autoFocus?: boolean
 }) {
   const { colors } = useTheme()
   const [blocks, setBlocks] = useState<TipTapBlock[]>(() => tiptapDocToBlocks(value || emptyTipTapDoc()))
   const [active, setActive] = useState(0)
+  const [focused, setFocused] = useState(false)
+  const blurTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
 
   useEffect(() => {
     if (!value) return
     setBlocks(tiptapDocToBlocks(value))
   }, [value])
+
+  useEffect(() => () => clearTimeout(blurTimer.current), [])
 
   function commit(next: TipTapBlock[]) {
     setBlocks(next)
@@ -114,65 +154,132 @@ export function EntryEditor({
     onChange({ json: blocksToTipTapDoc(next), text })
   }
 
+  function apply(id: ToolId) {
+    if (id === 'link') {
+      const existing = hrefOf(blocks[active])
+      Alert.prompt(
+        'Link',
+        'Address for the selected block',
+        (href) => {
+          const trimmed = href?.trim()
+          commit(blocks.map((block, index) => (index === active ? withHref(block, trimmed || undefined) : block)))
+        },
+        'plain-text',
+        existing,
+      )
+      return
+    }
+    const next = blocks.map((block, index) => (index === active ? asKind(block, id) : block))
+    if (id === 'hr') next.splice(active + 1, 0, { type: 'paragraph', runs: [] })
+    commit(next)
+  }
+
+  const activeKind = kindOf(blocks[active])
+  const activeBold = isBold(blocks[active])
+
   return (
-    <View style={{ gap: 8 }}>
-      <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6 }}>
-        {tools.map((tool) => (
-          <Pressable
-            key={tool.id}
-            onPress={() => {
-              if (tool.id === 'link') {
-                const existing = hrefOf(blocks[active])
-                Alert.prompt(
-                  'Link',
-                  'Address for the selected block',
-                  (href) => {
-                    const trimmed = href?.trim()
-                    commit(blocks.map((block, index) => (index === active ? withHref(block, trimmed || undefined) : block)))
-                  },
-                  'plain-text',
-                  existing,
-                )
-                return
+    <View style={{ minHeight: 176, paddingTop: 16, paddingBottom: 8 }}>
+      <View style={{ paddingHorizontal: 20, gap: 4, flexGrow: 1 }}>
+        {blocks.map((block, index) => {
+          if (block.type === 'horizontalRule') {
+            return <View key={index} style={{ height: 1, marginVertical: 12, backgroundColor: colors.border }} />
+          }
+          const heading = block.type === 'heading'
+          const quote = block.type === 'blockquote'
+          const code = block.type === 'codeBlock'
+          const list = block.type === 'bulletList' || block.type === 'orderedList'
+          return (
+            <TextInput
+              key={index}
+              value={textOf(block)}
+              onFocus={() => {
+                clearTimeout(blurTimer.current)
+                setActive(index)
+                setFocused(true)
+              }}
+              onBlur={() => {
+                blurTimer.current = setTimeout(() => setFocused(false), 120)
+              }}
+              onChangeText={(text) =>
+                commit(blocks.map((item, itemIndex) => (itemIndex === index ? withText(item, text) : item)))
               }
-              const next = blocks.map((block, index) => (index === active ? asKind(block, tool.id) : block))
-              if (tool.id === 'hr') next.splice(active + 1, 0, { type: 'paragraph', runs: [] })
-              commit(next)
-            }}
-            style={{
-              paddingHorizontal: 10,
-              paddingVertical: 6,
-              borderRadius: 999,
-              backgroundColor: colors.muted,
-            }}
-          >
-            <Text style={{ color: colors.foreground, fontWeight: '600' }}>{tool.label}</Text>
-          </Pressable>
-        ))}
+              placeholder={index === 0 ? placeholder : ''}
+              autoFocus={autoFocus && index === 0}
+              placeholderTextColor={colors.mutedForeground}
+              multiline
+              scrollEnabled={false}
+              selectionColor={colors.foreground}
+              style={{
+                color: colors.foreground,
+                fontSize: heading ? (block.level === 2 ? 22 : 19) : code ? 14 : 17,
+                lineHeight: heading ? 28 : code ? 20 : 26,
+                fontWeight: heading || isBold(block) ? '600' : '400',
+                letterSpacing: heading ? -0.3 : 0,
+                fontStyle: quote ? 'italic' : 'normal',
+                fontFamily: code ? 'Menlo' : undefined,
+                paddingVertical: code ? 10 : 2,
+                paddingHorizontal: code ? 12 : list ? 4 : 0,
+                paddingLeft: quote ? 14 : list ? 16 : undefined,
+                borderLeftWidth: quote || list ? 2 : 0,
+                borderLeftColor: colors.border,
+                borderRadius: code ? 10 : 0,
+                backgroundColor: code ? colors.well : 'transparent',
+              }}
+            />
+          )
+        })}
       </View>
-      {blocks.map((block, index) =>
-        block.type === 'horizontalRule' ? (
-          <View key={index} style={{ height: 1, backgroundColor: colors.border }} />
-        ) : (
-          <TextInput
-            key={index}
-            value={textOf(block)}
-            onFocus={() => setActive(index)}
-            onChangeText={(text) => commit(blocks.map((item, itemIndex) => (itemIndex === index ? withText(item, text) : item)))}
-            placeholder={index === 0 ? 'What’s the deal?' : ''}
-            placeholderTextColor={colors.mutedForeground}
-            multiline
-            style={{
-              color: colors.foreground,
-              fontSize: block.type === 'heading' ? 22 : 17,
-              fontWeight: block.type === 'heading' ? '600' : '400',
-              fontStyle: block.type === 'blockquote' ? 'italic' : 'normal',
-              fontFamily: block.type === 'codeBlock' ? 'Menlo' : undefined,
-              minHeight: 36,
-            }}
-          />
-        ),
-      )}
+      {focused ? (
+        <Animated.View entering={FadeIn.duration(160)} exiting={FadeOut.duration(120)}>
+          <ScrollView
+            horizontal
+            showsHorizontalScrollIndicator={false}
+            keyboardShouldPersistTaps="always"
+            contentContainerStyle={{ paddingHorizontal: 12, paddingTop: 10, gap: 2 }}
+          >
+            {tools.map((tool) => {
+              const on = tool.id === 'bold' ? activeBold : tool.id === activeKind && tool.id !== 'p'
+              return (
+                <Pressable
+                  key={tool.id}
+                  accessibilityRole="button"
+                  accessibilityLabel={tool.label}
+                  accessibilityState={{ selected: on }}
+                  onPress={() => apply(tool.id)}
+                  style={({ pressed }) => ({
+                    minWidth: 36,
+                    height: 32,
+                    paddingHorizontal: 8,
+                    borderRadius: 16,
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    backgroundColor: on || pressed ? colors.pillOn : 'transparent',
+                  })}
+                >
+                  {tool.symbol ? (
+                    <SymbolView
+                      name={tool.symbol}
+                      size={15}
+                      weight={on ? 'semibold' : 'regular'}
+                      tintColor={on ? colors.foreground : colors.mutedForeground}
+                    />
+                  ) : (
+                    <Text
+                      style={{
+                        color: on ? colors.foreground : colors.mutedForeground,
+                        fontSize: 14,
+                        fontWeight: '600',
+                      }}
+                    >
+                      {tool.label}
+                    </Text>
+                  )}
+                </Pressable>
+              )
+            })}
+          </ScrollView>
+        </Animated.View>
+      ) : null}
     </View>
   )
 }

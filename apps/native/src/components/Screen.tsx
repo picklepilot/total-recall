@@ -1,9 +1,10 @@
-import { ScrollView, View, useWindowDimensions } from 'react-native'
+import { KeyboardAvoidingView, ScrollView, View, useWindowDimensions } from 'react-native'
 import type { ReactNode } from 'react'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { columnMaxWidth, regularWidth } from '@/theme/colors'
 import { useTheme } from '@/theme/theme'
 import { MeshBackdrop } from '@/components/Glass'
+import { useKeyboardVisible } from '@/hooks/use-keyboard-visible'
 
 export function useRegularWidth() {
   const { width } = useWindowDimensions()
@@ -18,6 +19,7 @@ export function Screen({
   edges = 'both',
   backdrop = 'plain',
   grow = false,
+  avoidKeyboard = false,
 }: {
   children: ReactNode
   scroll?: boolean
@@ -28,8 +30,12 @@ export function Screen({
   backdrop?: 'plain' | 'mesh'
   /** Stretch the column to at least the window height, so children can centre in it. */
   grow?: boolean
+  /** Shrink the screen above the keyboard, so a `grow` column ends where the keyboard starts. */
+  avoidKeyboard?: boolean
 }) {
   const insets = useSafeAreaInsets()
+  // Above the keyboard the home-indicator inset no longer applies.
+  const keyboardUp = useKeyboardVisible() && avoidKeyboard
   const { colors } = useTheme()
   const content = (
     <View
@@ -37,7 +43,7 @@ export function Screen({
         paddingLeft: (edges === 'end' ? 0 : insets.left) + 16,
         paddingRight: (edges === 'start' ? 0 : insets.right) + 16,
         paddingTop: 12,
-        paddingBottom: insets.bottom + 28,
+        paddingBottom: keyboardUp ? 12 : insets.bottom + 28,
         width: '100%',
         maxWidth: maxWidth ?? undefined,
         alignSelf: 'center',
@@ -49,6 +55,14 @@ export function Screen({
     </View>
   )
   const mesh = backdrop === 'mesh'
+  const wrap = (node: ReactNode) =>
+    avoidKeyboard ? (
+      <KeyboardAvoidingView behavior="padding" style={{ flex: 1 }}>
+        {node}
+      </KeyboardAvoidingView>
+    ) : (
+      node
+    )
   const background = mesh ? 'transparent' : colors.background
   const body = scroll ? (
     <ScrollView
@@ -63,11 +77,11 @@ export function Screen({
   ) : (
     <View style={{ flex: 1, backgroundColor: background }}>{content}</View>
   )
-  if (!mesh) return body
+  if (!mesh) return wrap(body)
   return (
     <View style={{ flex: 1 }}>
       <MeshBackdrop />
-      {body}
+      {wrap(body)}
     </View>
   )
 }

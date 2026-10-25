@@ -39,11 +39,14 @@ export function GlassPanel({
   children,
   style,
   sheet = false,
+  grow = false,
 }: {
   children: ReactNode
   style?: StyleProp<ViewStyle>
   /** Near-opaque variant for a panel floating over a scrim. */
   sheet?: boolean
+  /** Stretch to the height of the parent, letting children grow into it. */
+  grow?: boolean
 }) {
   const { colors } = useTheme()
   const fill = sheet ? colors.sheet : colors.glass
@@ -57,11 +60,12 @@ export function GlassPanel({
           borderColor: colors.glass.border,
           experimental_backgroundImage: `linear-gradient(145deg, ${fill.from}, ${fill.to})`,
           boxShadow: fill.shadow,
+          flexGrow: grow ? 1 : undefined,
         },
         style,
       ]}
     >
-      <View style={{ borderRadius: sheet ? 24 : 23, overflow: 'hidden' }}>{children}</View>
+      <View style={{ borderRadius: sheet ? 24 : 23, overflow: 'hidden', flexGrow: grow ? 1 : undefined }}>{children}</View>
     </View>
   )
 }

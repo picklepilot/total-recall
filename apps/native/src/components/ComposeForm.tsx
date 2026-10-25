@@ -11,7 +11,8 @@ import { useAuth } from '@/state/auth'
 import { useEntries } from '@/state/entries'
 import { useThings } from '@/state/things'
 import { useTheme } from '@/theme/theme'
-import { EntryEditor } from '@/components/EntryEditor'
+import { EntryEditor, type EditorController } from '@/components/EntryEditor'
+import { useKeyboardVisible } from '@/hooks/use-keyboard-visible'
 import { GlassPanel, PanelRow } from '@/components/Glass'
 import { LinkField } from '@/components/compose/LinkField'
 import { StarRatingField } from '@/components/compose/StarRatingField'
@@ -28,6 +29,8 @@ export function ComposeForm({
   onClearParent,
   onSaved,
   sheet = false,
+  grow = false,
+  onCompactChange,
 }: {
   parent?: EntryView | null
   initialThingId?: string | null
@@ -37,6 +40,10 @@ export function ComposeForm({
   onSaved?: (id: string) => void
   /** Floating over a scrim: the opaque panel, and the editor takes focus. */
   sheet?: boolean
+  /** Stretch to the parent's height, keeping things, tags and Save at the bottom. */
+  grow?: boolean
+  /** Told when the full-height composer collapses around the keyboard, so the page can too. */
+  onCompactChange?: (compact: boolean) => void
 }) {
   const { colors } = useTheme()
   const { signedIn } = useAuth()
@@ -54,7 +61,17 @@ export function ComposeForm({
   const [thingIds, setThingIds] = useState<string[]>(initialThingId ? [initialThingId] : [])
   const [feedback, setFeedback] = useState<Feedback | null>(null)
   const [saving, setSaving] = useState(false)
-  const [editorKey, setEditorKey] = useState(0)
+  const [editing, setEditing] = useState(false)
+  const editor = useRef<EditorController | null>(null)
+  const keyboardUp = useKeyboardVisible()
+  // In the full-height composer the text gets the room above the keyboard while typing;
+  // things and tags come back once the keyboard goes away.
+  const compact = grow && editing && keyboardUp
+
+  useEffect(() => {
+    onCompactChange?.(compact)
+    // Only the flag matters; the callback is a state setter on the page.
+  }, [compact])
   const feedbackTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
 
   useEffect(() => {
@@ -134,7 +151,7 @@ export function ComposeForm({
         setStarOpen(false)
         setStars(0)
         setThingIds(initialThingId ? [initialThingId] : [])
-        setEditorKey((value) => value + 1)
+        editor.current?.clear()
         showFeedback({ type: 'ok', text: 'Saved to your log' })
       }
     } catch (error) {
@@ -145,8 +162,8 @@ export function ComposeForm({
   }
 
   return (
-    <View>
-      <GlassPanel sheet={sheet}>
+    <View style={grow ? { flexGrow: 1 } : undefined}>
+      <GlassPanel sheet={sheet} grow={grow}>
         {parent ? (
           <ContextRow
             symbol="arrow.turn.down.right"
@@ -161,16 +178,18 @@ export function ComposeForm({
         ) : null}
 
         <EntryEditor
-          key={editorKey}
-          placeholder={parent ? 'Write a reply…' : 'Write it down…'}
+          placeholder={parent ? 'Write a reply…  Type / for formatting' : 'Write it down…  Type / for formatting'}
           autoFocus={sheet}
+          grow={grow}
+          controllerRef={editor}
+          onFocusChange={setEditing}
           onChange={({ json: nextJson, text: nextText }) => {
             setJson(nextJson)
             setText(nextText)
           }}
         />
 
-        {linkOpen || starOpen ? (
+        {(linkOpen || starOpen) && !compact ? (
           <View style={{ gap: 10, paddingHorizontal: 12, paddingBottom: 12 }}>
             {linkOpen ? (
               <AttachmentWell symbol="link" label="Link" onRemove={toggleLink}>
@@ -185,12 +204,16 @@ export function ComposeForm({
           </View>
         ) : null}
 
-        <PanelRow>
-          <ThingPicker value={thingIds} onChange={setThingIds} />
-        </PanelRow>
-        <PanelRow>
-          <TagsField tags={tags} onChangeTags={setTags} draft={tagDraft} onChangeDraft={setTagDraft} />
-        </PanelRow>
+        {compact ? null : (
+          <>
+            <PanelRow>
+              <ThingPicker value={thingIds} onChange={setThingIds} />
+            </PanelRow>
+            <PanelRow>
+              <TagsField tags={tags} onChangeTags={setTags} draft={tagDraft} onChangeDraft={setTagDraft} />
+            </PanelRow>
+          </>
+        )}
         <PanelRow
           style={{
             flexDirection: 'row',
@@ -238,7 +261,11 @@ export function ComposeForm({
           entering={FadeInDown.duration(200)}
           exiting={FadeOutDown.duration(150)}
           accessibilityLiveRegion="polite"
-          style={{ position: 'absolute', top: '100%', left: 0, right: 0, marginTop: 14, alignItems: 'center' }}
+          // A stretched panel reaches the bottom of the screen, so the toast sits over its lower edge instead.
+          style={[
+            { position: 'absolute', left: 0, right: 0, alignItems: 'center' },
+            grow ? { bottom: 12, paddingHorizontal: 12 } : { top: '100%', marginTop: 14 },
+          ]}
         >
           <FeedbackToast feedback={feedback} onDismiss={() => setFeedback(null)} />
         </Animated.View>

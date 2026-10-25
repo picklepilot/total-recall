@@ -1,4 +1,4 @@
-import { useMemo } from 'react'
+import { useMemo, useState } from 'react'
 import { Text, View } from 'react-native'
 import { router, useLocalSearchParams } from 'expo-router'
 import { AccountBar } from '@/components/AccountBar'
@@ -14,16 +14,18 @@ export default function AddScreen() {
   const { configured, signedIn } = useAuth()
   const params = useLocalSearchParams<{ thing?: string }>()
   const thing = typeof params.thing === 'string' && params.thing ? params.thing : null
+  // While typing with the keyboard up, the heading makes way for the text.
+  const [compact, setCompact] = useState(false)
   const today = useMemo(
     () => new Date().toLocaleDateString(undefined, { weekday: 'long', month: 'long', day: 'numeric' }),
     [],
   )
 
   return (
-    <Screen backdrop="mesh" grow>
+    <Screen backdrop="mesh" grow avoidKeyboard>
       <AccountBar />
       <View style={{ width: '100%', maxWidth: composeMaxWidth, alignSelf: 'center', flexGrow: 1, gap: 20 }}>
-        <View style={{ paddingHorizontal: 16, paddingTop: 12 }}>
+        <View style={{ paddingHorizontal: 16, paddingTop: 12, display: compact ? 'none' : 'flex' }}>
           <Text
             style={{
               color: colors.mutedForeground,
@@ -42,13 +44,18 @@ export default function AddScreen() {
             What’s the deal?
           </Text>
         </View>
-        <View style={{ flexGrow: 1, justifyContent: 'center', paddingBottom: 24 }}>
+        <View style={{ flexGrow: 1, justifyContent: configured && signedIn ? 'flex-start' : 'center', paddingBottom: 8 }}>
           {!configured ? (
             <NotConfigured />
           ) : !signedIn ? (
             <SignInCard />
           ) : (
-            <ComposeForm initialThingId={thing} onClearThing={() => router.setParams({ thing: undefined })} />
+            <ComposeForm
+              grow
+              initialThingId={thing}
+              onClearThing={() => router.setParams({ thing: undefined })}
+              onCompactChange={setCompact}
+            />
           )}
         </View>
       </View>

@@ -38,7 +38,13 @@
     "react-native-worklets": "0.13.0"
   },
   "devDependencies": {
+    "@tiptap/core": "3.22.5",
+    "@tiptap/extension-link": "3.22.5",
+    "@tiptap/extension-placeholder": "3.22.5",
+    "@tiptap/pm": "3.22.5",
+    "@tiptap/starter-kit": "3.22.5",
     "@types/react": "~19.3.0",
+    "esbuild": "0.27.7",
     "typescript": "~6.0.3"
   },
   "scripts": {
@@ -48,7 +54,8 @@
     "ios": "expo run:ios",
     "typecheck": "tsc --noEmit",
     "web": "expo start --web",
-    "lint": "expo lint"
+    "lint": "expo lint",
+    "build:editor": "tsc -p editor/tsconfig.json && node scripts/build-editor.mjs"
   },
   "private": true
 }

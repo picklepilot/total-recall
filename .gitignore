@@ -9,6 +9,14 @@ dist
 # Node dependencies
 node_modules
 
+# Turborepo
+.turbo
+
+# Expo
+.expo
+ios
+android
+
 # Logs
 logs
 *.log

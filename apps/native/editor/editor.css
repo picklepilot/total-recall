@@ -1,0 +1,107 @@
+/* Mirrors the web MediumEditor styles (apps/web/app/components/MediumEditor.vue), sized for the phone. */
+* {
+  box-sizing: border-box;
+}
+html,
+body {
+  margin: 0;
+  padding: 0;
+  height: 100%;
+  background: transparent;
+  color: var(--foreground);
+  font: 17px/1.55 -apple-system, system-ui, sans-serif;
+  -webkit-text-size-adjust: 100%;
+  -webkit-tap-highlight-color: transparent;
+}
+#editor {
+  min-height: 100%;
+}
+.ProseMirror {
+  min-height: 100%;
+  padding: 16px 20px 12px;
+  outline: none;
+  overflow-wrap: anywhere;
+  caret-color: var(--foreground);
+}
+.ProseMirror > :first-child {
+  margin-top: 0;
+}
+.ProseMirror > :last-child {
+  margin-bottom: 0;
+}
+h2 {
+  font-size: 1.3rem;
+  font-weight: 600;
+  letter-spacing: -0.02em;
+  margin: 0.85rem 0 0.35rem;
+  line-height: 1.25;
+}
+h3 {
+  font-size: 1.1rem;
+  font-weight: 600;
+  margin: 0.75rem 0 0.25rem;
+  line-height: 1.3;
+}
+p {
+  margin: 0.45rem 0;
+}
+ul,
+ol {
+  margin: 0.45rem 0;
+  padding-left: 1.35rem;
+}
+li > p {
+  margin: 0.15rem 0;
+}
+li::marker {
+  color: var(--muted-foreground);
+}
+blockquote {
+  margin: 0.65rem 0;
+  padding-left: 1rem;
+  border-left: 3px solid var(--border);
+  color: var(--muted-foreground);
+}
+strong {
+  font-weight: 600;
+}
+code {
+  font: 0.88em ui-monospace, Menlo, monospace;
+  padding: 0.12em 0.35em;
+  border-radius: 0.25rem;
+  background: var(--muted);
+}
+pre {
+  margin: 0.65rem 0;
+  padding: 0.75rem 0.9rem;
+  border-radius: 0.5rem;
+  background: var(--muted);
+  overflow-x: auto;
+}
+pre code {
+  padding: 0;
+  background: none;
+}
+a {
+  color: var(--foreground);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+hr {
+  margin: 0.85rem 0;
+  border: none;
+  border-top: 1px solid var(--border);
+}
+hr.ProseMirror-selectednode {
+  border-top-color: var(--muted-foreground);
+}
+p.is-editor-empty:first-child::before {
+  color: var(--muted-foreground);
+  content: attr(data-placeholder);
+  float: left;
+  height: 0;
+  pointer-events: none;
+}
+::selection {
+  background: var(--selection);
+}

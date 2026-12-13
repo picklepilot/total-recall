@@ -1,75 +1,31 @@
-# Nuxt Minimal Starter
+# Total Recall
 
-Look at the [Nuxt documentation](https://nuxt.com/docs/getting-started/introduction) to learn more.
+A personal log for notes, links, ratings, and Things, with Ask over your own entries. The web app and the iOS app share domain logic, Firestore access, and the API client.
+
+## Layout
+
+- `apps/web` — Nuxt app and the Nitro API (chat, embeddings, deletes, link previews)
+- `apps/native` — Expo SDK 58 iOS app
+- `packages/domain` — types, threads, widgets, imports
+- `packages/data` — Firestore reads and writes
+- `packages/api-client` — typed calls to the Nitro API
+
+Firebase rules stay at the repo root. Run `firebase` commands from here.
 
 ## Setup
 
-Make sure to install dependencies:
-
 ```bash
-# npm
-npm install
-
-# pnpm
 pnpm install
-
-# yarn
-yarn install
-
-# bun
-bun install
 ```
 
-## Development Server
+Web environment lives in `apps/web/.env` (see `apps/web/.env.example`). The iOS app reads `apps/native/.env` (see `apps/native/.env.example`) and calls the Nuxt server.
 
-Start the development server on `http://localhost:3000`:
+## Develop
 
 ```bash
-# npm
-npm run dev
-
-# pnpm
 pnpm dev
-
-# yarn
-yarn dev
-
-# bun
-bun run dev
+pnpm dev:native
+pnpm test
 ```
 
-## Production
-
-Build the application for production:
-
-```bash
-# npm
-npm run build
-
-# pnpm
-pnpm build
-
-# yarn
-yarn build
-
-# bun
-bun run build
-```
-
-Locally preview production build:
-
-```bash
-# npm
-npm run preview
-
-# pnpm
-pnpm preview
-
-# yarn
-yarn preview
-
-# bun
-bun run preview
-```
-
-Check out the [deployment documentation](https://nuxt.com/docs/getting-started/deployment) for more information.
+`pnpm ios` builds a development client. Expo Go for SDK 58 is not on the App Store yet, and Google sign-in needs that development build. The iPhone Duo simulator needs Xcode 27.1.

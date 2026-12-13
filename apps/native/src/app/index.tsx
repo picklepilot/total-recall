@@ -1,8 +1,8 @@
-import { useMemo, useState } from 'react'
-import { Text, View } from 'react-native'
+import { useMemo, useRef, useState } from 'react'
+import { Pressable, Text, View } from 'react-native'
 import { router, useLocalSearchParams } from 'expo-router'
 import { AccountBar } from '@/components/AccountBar'
-import { ComposeForm } from '@/components/ComposeForm'
+import { ComposeForm, type ComposeController } from '@/components/ComposeForm'
 import { Screen } from '@/components/Screen'
 import { StatusAction, StatusCard } from '@/components/StatusCard'
 import { useAuth } from '@/state/auth'
@@ -16,6 +16,7 @@ export default function AddScreen() {
   const thing = typeof params.thing === 'string' && params.thing ? params.thing : null
   // While typing with the keyboard up, the heading makes way for the text.
   const [compact, setCompact] = useState(false)
+  const compose = useRef<ComposeController>(null)
   const today = useMemo(
     () => new Date().toLocaleDateString(undefined, { weekday: 'long', month: 'long', day: 'numeric' }),
     [],
@@ -25,7 +26,12 @@ export default function AddScreen() {
     <Screen backdrop="mesh" grow avoidKeyboard>
       <AccountBar />
       <View style={{ width: '100%', maxWidth: composeMaxWidth, alignSelf: 'center', flexGrow: 1, gap: 20 }}>
-        <View style={{ paddingHorizontal: 16, paddingTop: 12, display: compact ? 'none' : 'flex' }}>
+        <Pressable
+          accessible={false}
+          onPress={() => compose.current?.dismissKeyboard()}
+          onPressIn={() => compose.current?.dismissKeyboard()}
+          style={{ paddingHorizontal: 16, paddingTop: 12, display: compact ? 'none' : 'flex' }}
+        >
           <Text
             style={{
               color: colors.mutedForeground,
@@ -43,8 +49,8 @@ export default function AddScreen() {
           >
             What’s the deal?
           </Text>
-        </View>
-        <View style={{ flexGrow: 1, justifyContent: configured && signedIn ? 'flex-start' : 'center', paddingBottom: 8 }}>
+        </Pressable>
+        <View style={{ flexGrow: 1, justifyContent: configured && signedIn ? 'flex-start' : 'center' }}>
           {!configured ? (
             <NotConfigured />
           ) : !signedIn ? (
@@ -52,6 +58,7 @@ export default function AddScreen() {
           ) : (
             <ComposeForm
               grow
+              controllerRef={compose}
               initialThingId={thing}
               onClearThing={() => router.setParams({ thing: undefined })}
               onCompactChange={setCompact}

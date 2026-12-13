@@ -21,6 +21,8 @@ import { ThingPicker } from '@/components/compose/ThingPicker'
 
 type Feedback = { type: 'ok' | 'err'; text: string }
 
+export type ComposeController = { dismissKeyboard: () => void }
+
 /** The web `EntryComposeForm`: one glass panel with the editor, attachments, things, tags and save. */
 export function ComposeForm({
   parent,
@@ -31,6 +33,7 @@ export function ComposeForm({
   sheet = false,
   grow = false,
   onCompactChange,
+  controllerRef,
 }: {
   parent?: EntryView | null
   initialThingId?: string | null
@@ -44,6 +47,8 @@ export function ComposeForm({
   grow?: boolean
   /** Told when the full-height composer collapses around the keyboard, so the page can too. */
   onCompactChange?: (compact: boolean) => void
+  /** Lets the page dismiss the editor keyboard from outside the form. */
+  controllerRef?: { current: ComposeController | null }
 }) {
   const { colors } = useTheme()
   const { signedIn } = useAuth()
@@ -72,6 +77,14 @@ export function ComposeForm({
     onCompactChange?.(compact)
     // Only the flag matters; the callback is a state setter on the page.
   }, [compact])
+
+  useEffect(() => {
+    if (!controllerRef) return
+    controllerRef.current = { dismissKeyboard: () => editor.current?.blur() }
+    return () => {
+      controllerRef.current = null
+    }
+  }, [controllerRef])
   const feedbackTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
 
   useEffect(() => {

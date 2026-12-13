@@ -5,11 +5,17 @@ import { Keyboard } from 'react-native'
 export function useKeyboardVisible() {
   const [visible, setVisible] = useState(false)
   useEffect(() => {
-    const show = Keyboard.addListener('keyboardWillShow', () => setVisible(true))
-    const hide = Keyboard.addListener('keyboardWillHide', () => setVisible(false))
+    const show = () => setVisible(true)
+    const hide = () => setVisible(false)
+    // will* is the animated signal; did* covers a WKWebView keyboard that skips it.
+    const subs = [
+      Keyboard.addListener('keyboardWillShow', show),
+      Keyboard.addListener('keyboardDidShow', show),
+      Keyboard.addListener('keyboardWillHide', hide),
+      Keyboard.addListener('keyboardDidHide', hide),
+    ]
     return () => {
-      show.remove()
-      hide.remove()
+      for (const sub of subs) sub.remove()
     }
   }, [])
   return visible

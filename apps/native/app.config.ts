@@ -12,6 +12,7 @@ const config: ExpoConfig = {
   userInterfaceStyle: 'automatic',
   ios: {
     bundleIdentifier: 'com.totalrecall.app',
+    appleTeamId: 'T297M4H494',
     supportsTablet: true,
     requireFullScreen: false,
     icon: './assets/expo.icon',

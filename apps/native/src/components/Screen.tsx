@@ -43,7 +43,8 @@ export function Screen({
         paddingLeft: (edges === 'end' ? 0 : insets.left) + 16,
         paddingRight: (edges === 'start' ? 0 : insets.right) + 16,
         paddingTop: 12,
-        paddingBottom: keyboardUp ? 12 : insets.bottom + 28,
+        // A stretched column ends level with the floating tab bar, which dips ~10pt into the home-indicator inset.
+        paddingBottom: keyboardUp ? 12 : grow ? Math.max(12, insets.bottom - 10) : insets.bottom + 28,
         width: '100%',
         maxWidth: maxWidth ?? undefined,
         alignSelf: 'center',

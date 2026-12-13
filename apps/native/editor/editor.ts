@@ -89,6 +89,41 @@ function postState(ed: Editor) {
   post({ type: 'state', state })
 }
 
+// TipTap's blur leaves a WKWebView contenteditable as first responder, so the
+// iOS keyboard stays up. Moving focus through a plain input resigns it.
+function releaseKeyboard(ed: Editor) {
+  ed.commands.blur()
+  const dom = ed.view.dom
+  if (dom instanceof HTMLElement) dom.blur()
+  window.getSelection()?.removeAllRanges()
+  const active = document.activeElement
+  if (active instanceof HTMLElement && active !== document.body) active.blur()
+
+  const sink = document.createElement('input')
+  sink.type = 'text'
+  sink.tabIndex = -1
+  sink.setAttribute('aria-hidden', 'true')
+  sink.style.cssText = 'position:fixed;top:0;left:0;width:0;height:0;opacity:0;font-size:16px;'
+  document.body.append(sink)
+  sink.focus()
+  sink.blur()
+  sink.remove()
+  postState(ed)
+}
+
+let lastKeyboard: boolean | null = null
+let fullestViewport = 0
+function reportViewportKeyboard() {
+  const viewport = window.visualViewport
+  if (!viewport) return
+  fullestViewport = Math.max(fullestViewport, viewport.height)
+  const covered = Math.max(fullestViewport - viewport.height, window.innerHeight - viewport.offsetTop - viewport.height)
+  const open = covered > 80
+  if (open === lastKeyboard) return
+  lastKeyboard = open
+  post({ type: 'keyboard', open })
+}
+
 function postChange(ed: Editor) {
   post({ type: 'change', json: JSON.stringify(ed.getJSON()), text: ed.getText({ blockSeparator: '\n' }) })
 }
@@ -225,7 +260,7 @@ function handle(message: Inbound) {
         editor.commands.focus('end')
         break
       case 'blur':
-        editor.commands.blur()
+        releaseKeyboard(editor)
         break
       case 'clear':
         editor.commands.clearContent(true)
@@ -240,5 +275,8 @@ document.addEventListener('pointerdown', (event) => {
   event.preventDefault()
   editor.commands.focus('end')
 })
+
+window.visualViewport?.addEventListener('resize', reportViewportKeyboard)
+window.visualViewport?.addEventListener('scroll', reportViewportKeyboard)
 
 post({ type: 'loaded' })

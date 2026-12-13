@@ -1,12 +1,12 @@
 import { useEffect, useRef, useState, type ComponentRef } from 'react'
-import { Alert, Pressable, ScrollView, Text, View, useWindowDimensions } from 'react-native'
+import { Alert, Keyboard, Platform, Pressable, ScrollView, Text, TextInput, View, useWindowDimensions } from 'react-native'
 import { WebView, type WebViewMessageEvent } from 'react-native-webview'
 import { SymbolView, type SFSymbol } from 'expo-symbols'
 import { useTheme } from '@/theme/theme'
 import { editorHtml } from '@/components/editor/editorBundle'
 
-/** Imperative handle the compose form uses to focus or reset the editor. */
-export type EditorController = { focus: () => void; clear: () => void }
+/** Imperative handle the compose form uses to focus, blur, or reset the editor. */
+export type EditorController = { focus: () => void; blur: () => void; clear: () => void }
 
 type Active = Record<
   | 'bold'
@@ -87,13 +87,27 @@ export function EntryEditor({
   const { colors, scheme } = useTheme()
   const { height: windowHeight } = useWindowDimensions()
   const web = useRef<ComponentRef<typeof WebView>>(null)
+  const sink = useRef<ComponentRef<typeof TextInput>>(null)
   const [ready, setReady] = useState(false)
   const [contentHeight, setContentHeight] = useState(0)
   const [state, setState] = useState<EditorState | null>(null)
+  const [keyboardOpen, setKeyboardOpen] = useState(false)
   const latest = useRef({ onChange, onFocusChange })
   latest.current = { onChange, onFocusChange }
   const initial = useRef({ value, placeholder, autoFocus })
   const wasFocused = useRef(false)
+  const keyboardOpenRef = useRef(false)
+  const dismissTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
+  const pendingHide = useRef<{ remove: () => void } | null>(null)
+  const dismissing = useRef(false)
+
+  useEffect(
+    () => () => {
+      clearTimeout(dismissTimer.current)
+      pendingHide.current?.remove()
+    },
+    [],
+  )
 
   const theme = {
     foreground: colors.foreground,
@@ -107,10 +121,47 @@ export function EntryEditor({
     web.current?.injectJavaScript(`window.__editor&&window.__editor.receive(${JSON.stringify(message)});true;`)
   }
 
+  function dismissKeyboard() {
+    const active = wasFocused.current || keyboardOpenRef.current || Keyboard.isVisible()
+    if (!active || dismissing.current) return
+    dismissing.current = true
+    setTimeout(() => {
+      dismissing.current = false
+    }, 350)
+    send({ type: 'blur' })
+    if (Platform.OS !== 'ios') return
+    // Keyboard.dismiss() only resigns a React Native text input. If the web blur
+    // didn't close the keyboard, focus this one and dismiss that.
+    clearTimeout(dismissTimer.current)
+    pendingHide.current?.remove()
+    pendingHide.current = null
+    const steal = () => sink.current?.focus()
+    const sawViewport = keyboardOpenRef.current
+    if (!Keyboard.isVisible()) {
+      dismissTimer.current = setTimeout(() => {
+        if (sawViewport && !keyboardOpenRef.current) return
+        steal()
+      }, 120)
+      return
+    }
+    const sub = Keyboard.addListener('keyboardWillHide', () => {
+      clearTimeout(dismissTimer.current)
+      sub.remove()
+      if (pendingHide.current === sub) pendingHide.current = null
+    })
+    pendingHide.current = sub
+    dismissTimer.current = setTimeout(() => {
+      sub.remove()
+      if (pendingHide.current === sub) pendingHide.current = null
+      steal()
+    }, 200)
+  }
+
   if (controllerRef) {
     controllerRef.current = {
       focus: () => send({ type: 'focus' }),
       clear: () => send({ type: 'clear' }),
+      blur: dismissKeyboard,
     }
   }
 
@@ -151,6 +202,10 @@ export function EntryEditor({
         break
       case 'height':
         setContentHeight(message.height as number)
+        break
+      case 'keyboard':
+        keyboardOpenRef.current = Boolean(message.open)
+        setKeyboardOpen(keyboardOpenRef.current)
         break
       case 'state': {
         const next = message.state as EditorState
@@ -195,10 +250,75 @@ export function EntryEditor({
   const maxHeight = Math.round(windowHeight * 0.45)
   const autoHeight = Math.min(maxHeight, Math.max(MIN_HEIGHT, contentHeight))
   const focused = Boolean(state?.focused)
+  const showDismiss = focused || keyboardOpen
   const slash = state?.slash && state.slash.items.length ? state.slash : null
 
   return (
     <View style={grow ? { flexGrow: 1, flexShrink: 1, minHeight: 96 } : undefined}>
+      <TextInput
+        ref={sink}
+        pointerEvents="none"
+        caretHidden
+        accessible={false}
+        onFocus={() => Keyboard.dismiss()}
+        style={{ position: 'absolute', top: -40, left: 0, width: 40, height: 40, opacity: 0 }}
+      />
+      {showDismiss ? (
+        <View style={{ flexDirection: 'row', alignItems: 'center', paddingTop: 4, paddingBottom: 2, paddingRight: 6 }}>
+          {focused ? (
+            <ScrollView
+              horizontal
+              showsHorizontalScrollIndicator={false}
+              keyboardShouldPersistTaps="always"
+              contentContainerStyle={{ paddingHorizontal: 12, gap: 2, alignItems: 'center' }}
+              style={{ flex: 1 }}
+            >
+              {slash ? (
+                slash.items.map((item, index) => (
+                  <Pressable
+                    key={item.title}
+                    accessibilityRole="button"
+                    accessibilityHint={item.description}
+                    onPress={() => send({ type: 'slash', index })}
+                    style={({ pressed }) => ({
+                      height: 32,
+                      paddingHorizontal: 12,
+                      borderRadius: 16,
+                      justifyContent: 'center',
+                      backgroundColor: index === 0 || pressed ? colors.pillOn : 'transparent',
+                    })}
+                  >
+                    <Text style={{ color: colors.foreground, fontSize: 14, fontWeight: '500' }}>{item.title}</Text>
+                  </Pressable>
+                ))
+              ) : (
+                <>
+                  {INLINE.map((tool) => (
+                    <ToolButton key={tool.id} tool={tool} on={Boolean(state?.active[tool.id as keyof Active])} onPress={() => run(tool)} />
+                  ))}
+                  <Separator />
+                  {BLOCKS.map((tool) => (
+                    <ToolButton key={tool.id} tool={tool} on={Boolean(state?.active[tool.id as keyof Active])} onPress={() => run(tool)} />
+                  ))}
+                  <Separator />
+                  {HISTORY.map((tool) => (
+                    <ToolButton
+                      key={tool.id}
+                      tool={tool}
+                      on={false}
+                      disabled={tool.id === 'undo' ? !state?.canUndo : !state?.canRedo}
+                      onPress={() => run(tool)}
+                    />
+                  ))}
+                </>
+              )}
+            </ScrollView>
+          ) : (
+            <View style={{ flex: 1 }} />
+          )}
+          <DoneButton onPress={dismissKeyboard} />
+        </View>
+      ) : null}
       <View style={grow ? { flex: 1 } : { height: autoHeight }}>
         <WebView
           ref={web}
@@ -219,64 +339,29 @@ export function EntryEditor({
           containerStyle={{ backgroundColor: 'transparent' }}
         />
       </View>
-
-      {focused ? (
-        <View style={{ flexDirection: 'row', alignItems: 'center', paddingTop: 6, paddingBottom: 6, paddingRight: 6 }}>
-          <ScrollView
-            horizontal
-            showsHorizontalScrollIndicator={false}
-            keyboardShouldPersistTaps="always"
-            contentContainerStyle={{ paddingHorizontal: 12, gap: 2, alignItems: 'center' }}
-            style={{ flex: 1 }}
-          >
-            {slash ? (
-              slash.items.map((item, index) => (
-                <Pressable
-                  key={item.title}
-                  accessibilityRole="button"
-                  accessibilityHint={item.description}
-                  onPress={() => send({ type: 'slash', index })}
-                  style={({ pressed }) => ({
-                    height: 32,
-                    paddingHorizontal: 12,
-                    borderRadius: 16,
-                    justifyContent: 'center',
-                    backgroundColor: index === 0 || pressed ? colors.pillOn : 'transparent',
-                  })}
-                >
-                  <Text style={{ color: colors.foreground, fontSize: 14, fontWeight: '500' }}>{item.title}</Text>
-                </Pressable>
-              ))
-            ) : (
-              <>
-                {INLINE.map((tool) => (
-                  <ToolButton key={tool.id} tool={tool} on={Boolean(state?.active[tool.id as keyof Active])} onPress={() => run(tool)} />
-                ))}
-                <Separator />
-                {BLOCKS.map((tool) => (
-                  <ToolButton key={tool.id} tool={tool} on={Boolean(state?.active[tool.id as keyof Active])} onPress={() => run(tool)} />
-                ))}
-                <Separator />
-                {HISTORY.map((tool) => (
-                  <ToolButton
-                    key={tool.id}
-                    tool={tool}
-                    on={false}
-                    disabled={tool.id === 'undo' ? !state?.canUndo : !state?.canRedo}
-                    onPress={() => run(tool)}
-                  />
-                ))}
-              </>
-            )}
-          </ScrollView>
-          <ToolButton
-            tool={{ id: 'divider', label: 'Hide keyboard', symbol: 'keyboard.chevron.compact.down' }}
-            on={false}
-            onPress={() => send({ type: 'blur' })}
-          />
-        </View>
-      ) : null}
     </View>
+  )
+}
+
+function DoneButton({ onPress }: { onPress: () => void }) {
+  const { colors } = useTheme()
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel="Hide keyboard"
+      onPress={onPress}
+      onPressIn={onPress}
+      hitSlop={8}
+      style={({ pressed }) => ({
+        height: 32,
+        paddingHorizontal: 12,
+        borderRadius: 16,
+        justifyContent: 'center',
+        backgroundColor: pressed ? colors.pillOn : 'transparent',
+      })}
+    >
+      <Text style={{ color: colors.foreground, fontSize: 15, fontWeight: '600' }}>Done</Text>
+    </Pressable>
   )
 }
 
